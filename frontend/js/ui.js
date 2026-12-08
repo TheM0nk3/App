@@ -22,13 +22,23 @@ export function esc(text) {
 }
 
 export function formatSize(bytes) {
-  if (bytes == null) return "";
+  if (bytes == null || bytes === undefined) return "";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-export function openModal({ title, body, buttons }) {
+export function formatDate(unixSeconds) {
+  if (!unixSeconds) return "";
+  try {
+    return new Date(unixSeconds * 1000).toLocaleString();
+  } catch {
+    return "";
+  }
+}
+
+export function openModal({ title, body, wide = false, buttons }) {
   modalTitle.textContent = title;
   modalBody.innerHTML = body || "";
   modalButtons.innerHTML = "";
@@ -48,11 +58,13 @@ export function openModal({ title, body, buttons }) {
     cancel.addEventListener("click", closeModal);
     modalButtons.appendChild(cancel);
   }
+  modal.classList.toggle("modal-wide", wide);
   modal.showModal();
 }
 
 export function closeModal() {
   modal.close();
+  modalBody.innerHTML = "";
 }
 
 modalForm.addEventListener("submit", (event) => {
@@ -61,8 +73,12 @@ modalForm.addEventListener("submit", (event) => {
   if (submit) submit.click();
 });
 
-document.getElementById("modal").addEventListener("click", (event) => {
+modal.addEventListener("click", (event) => {
   if (event.target === modal) closeModal();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && modal.open) closeModal();
 });
 
 export function promptModal({ title, label, value = "", placeholder = "", onSubmit, primaryLabel = "OK" }) {
@@ -92,12 +108,7 @@ export function confirmModal({ title, message, confirmLabel = "Confirm", danger 
     title,
     body: `<p>${message}</p>`,
     buttons: [
-      {
-        label: confirmLabel,
-        style: danger ? "danger" : "primary",
-        submit: true,
-        action: onConfirm,
-      },
+      { label: confirmLabel, style: danger ? "danger" : "primary", submit: true, action: onConfirm },
     ],
   });
 }

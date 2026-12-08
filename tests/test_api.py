@@ -14,6 +14,8 @@ USER = "testuser"
 PREFIX = f"/remote.php/dav/files/{USER}/DB"
 
 FS = {"/": "dir", "/notes.txt": "file", "/projects": "dir", "/projects/readme.txt": "file"}
+TRASH = {"/old.txt.d1700000000": {"name": "old.txt", "original_location": "/projects/old.txt", "is_dir": False}}
+TRASH_PREFIX = f"/remote.php/dav/trashbin/{USER}/trash"
 
 
 class MockDAV(BaseHTTPRequestHandler):
@@ -21,9 +23,12 @@ class MockDAV(BaseHTTPRequestHandler):
         pass
 
     def route(self):
-        if not self.path.startswith(PREFIX):
-            return None
-        return unquote(urlsplit(self.path).path[len(PREFIX):].rstrip("/")) or "/"
+        path = urlsplit(self.path).path
+        if path.startswith(PREFIX):
+            return unquote(path[len(PREFIX):].rstrip("/")) or "/"
+        if path.startswith(TRASH_PREFIX):
+            return unquote(path[len(TRASH_PREFIX):].rstrip("/")) or "/"
+        return None
 
     def auth_ok(self):
         expected = "Basic " + base64.b64encode(f"{USER}:secret".encode()).decode()
@@ -41,6 +46,24 @@ class MockDAV(BaseHTTPRequestHandler):
         if not self.auth_ok():
             return self.reply(401)
         path = self.route()
+        if path is not None and self.path.startswith(TRASH_PREFIX):
+            paths = ["/"] + [p for p in TRASH if p != "/"]
+            xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:nc="http://nextcloud.org/ns">'
+            for p in paths:
+                item = TRASH.get(p) if p != "/" else None
+                if p == "/":
+                    xml += ('<d:response><d:href>' + TRASH_PREFIX + '/</d:href>'
+                            '<d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>'
+                            '<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>')
+                else:
+                    xml += (f'<d:response><d:href>{TRASH_PREFIX}{p}</d:href>'
+                            f'<d:propstat><d:prop><d:resourcetype>{"" if not item["is_dir"] else "<d:collection/>"}</d:resourcetype>'
+                            f'<nc:trashbin-original-location>{item["original_location"]}</nc:trashbin-original-location>'
+                            f'<nc:trashbin-deletion-time>1700000000</nc:trashbin-deletion-time>'
+                            f'<d:getcontentlength>7</d:getcontentlength>'
+                            f'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>')
+            xml += "</d:multistatus>"
+            return self.reply(207, xml.encode(), {"Content-Type": "application/xml"})
         if path not in FS:
             return self.reply(404)
         depth = self.headers.get("Depth")
@@ -64,6 +87,16 @@ class MockDAV(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.auth_ok():
             return self.reply(401)
+        route = urlsplit(self.path).path
+        if route == "/ocs/v2.php/cloud/user":
+            import json as _json
+            body = _json.dumps({
+                "ocs": {"meta": {"status": "ok"}, "data": {
+                    "displayname": "Test User", "id": USER,
+                    "quota": {"used": 12345, "total": 10000000, "free": 9987655},
+                }},
+            }).encode()
+            return self.reply(200, body, {"Content-Type": "application/json"})
         path = self.route()
         if path not in FS:
             return self.reply(404)
@@ -87,12 +120,48 @@ class MockDAV(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self.auth_ok():
             return self.reply(401)
-        FS.pop(self.route(), None)
+        path = self.route()
+        if path in TRASH:
+            del TRASH[path]
+        FS.pop(path, None)
         self.reply(204)
+
+    def do_POST(self):
+        if not self.auth_ok():
+            return self.reply(401)
+        route = urlsplit(self.path).path
+        if route == "/ocs/v2.php/cloud/user":
+            import json as _json
+            body = _json.dumps({
+                "ocs": {"meta": {"status": "ok"}, "data": {
+                    "displayname": "Test User", "id": USER,
+                    "quota": {"used": 12345, "total": 10000000, "free": 9987655},
+                }},
+            }).encode()
+            return self.reply(200, body, {"Content-Type": "application/json"})
+        if route == "/ocs/v2.php/apps/files_sharing/api/v1/shares":
+            import json as _json
+            length = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(length)
+            body = _json.dumps({
+                "ocs": {"meta": {"status": "ok"}, "data": {
+                    "url": "http://mock/s/abc123", "token": "abc123", "name": None,
+                }},
+            }).encode()
+            return self.reply(201, body, {"Content-Type": "application/json"})
+        self.reply(404)
 
     def do_MOVE(self):
         if not self.auth_ok():
             return self.reply(401)
+        if self.path.startswith(TRASH_PREFIX):
+            import json as _json
+            dest = self.headers.get("Destination", "")
+            restored = unquote(dest.split("/restore/", 1)[1].rstrip("/")) if "/restore/" in dest else ""
+            item = TRASH.pop(self.route(), None)
+            if item is not None:
+                FS["/restored/" + restored] = "file"
+            return self.reply(201)
         path = self.route()
         destination = unquote(self.headers.get("Destination", ""))
         destination = destination.split(PREFIX, 1)[1].rstrip("/")
@@ -221,3 +290,51 @@ def test_frontend_served(client):
     assert client.get("/manifest.webmanifest").status_code == 200
     assert client.get("/sw.js").status_code == 200
     assert client.get("/icons/icon-192.png").status_code == 200
+
+
+def test_search(client):
+    response = client.get("/api/search", params={"term": "readme"})
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert any(r["name"] == "readme.txt" for r in results)
+
+
+def test_zip_download(client):
+    import zipfile as _zipfile
+    import io as _io
+    response = client.get("/api/zip", params={"path": "/projects"})
+    assert response.status_code == 200
+    with _zipfile.ZipFile(_io.BytesIO(response.content)) as archive:
+        assert "projects/readme.txt" in archive.namelist()
+
+
+def test_trash_list_restore_delete(client):
+    response = client.get("/api/trash")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert len(items) == 1
+    assert items[0]["name"] == "old.txt"
+    assert items[0]["original_location"] == "/projects/old.txt"
+
+    restore = client.post("/api/trash/restore", json={"trash_name": items[0]["trash_name"]})
+    assert restore.status_code == 200
+    assert client.get("/api/trash").json()["items"] == []
+
+
+def test_share(client):
+    response = client.post("/api/share", json={"path": "/notes.txt"})
+    assert response.status_code == 200
+    assert response.json()["url"] == "http://mock/s/abc123"
+
+
+def test_share_root_rejected(client):
+    response = client.post("/api/share", json={"path": "/"})
+    assert response.status_code == 400
+
+
+def test_me(client):
+    response = client.get("/api/me")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["displayname"] == "Test User"
+    assert data["used"] == 12345

@@ -9,6 +9,10 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import io
+import zipfile
+
+from .ocs import OCSClient
 from .sessions import SessionStore, sessions
 from .webdav import WebDAVClient, WebDAVError
 
@@ -157,6 +161,86 @@ async def upload(request: Request, path: str = Query(...), authorization: str = 
     body = await request.body()
     client.put(sanitize_subpath(path), body)
     return {"ok": True}
+
+
+
+class TrashNameRequest(BaseModel):
+    trash_name: str
+
+
+class ShareRequest(BaseModel):
+    path: str
+
+
+@app.get("/api/search")
+def search(term: str = Query(..., min_length=1), client: WebDAVClient = Depends(get_client)):
+    results = client.search(term)
+    return {"term": term, "results": results[:200]}
+
+
+@app.get("/api/zip")
+def zip_folder(path: str = Query(...), client: WebDAVClient = Depends(get_client)):
+    clean = sanitize_subpath(path)
+    folder_name = clean.rstrip("/").rsplit("/", 1)[-1] or "DB"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for child_path, entry in client.walk(clean):
+            if entry.is_dir:
+                archive.writestr(zipfile.ZipInfo(child_path.strip("/") + "/"), b"")
+                continue
+            data, _content_type = client.get(child_path)
+            archive.writestr(child_path.strip("/") + ("" if not entry.is_dir else "/"), data)
+    buffer.seek(0)
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{folder_name}.zip"'},
+    )
+
+
+@app.get("/api/trash")
+def trash_list(client: WebDAVClient = Depends(get_client)):
+    items = client.trash_list()
+    return {"items": items}
+
+
+@app.post("/api/trash/restore")
+def trash_restore(body: TrashNameRequest, client: WebDAVClient = Depends(get_client)):
+    client.trash_restore(body.trash_name)
+    return {"ok": True}
+
+
+@app.post("/api/trash/delete")
+def trash_delete(body: TrashNameRequest, client: WebDAVClient = Depends(get_client)):
+    client.trash_delete(body.trash_name)
+    return {"ok": True}
+
+
+@app.post("/api/trash/purge")
+def trash_purge(client: WebDAVClient = Depends(get_client)):
+    client.trash_purge()
+    return {"ok": True}
+
+
+@app.get("/api/me")
+def me(client: WebDAVClient = Depends(get_client)):
+    ocs = OCSClient(client.base_url, client.username, client.password)
+    try:
+        info = ocs.user_info()
+    except WebDAVError:
+        info = {"displayname": client.username, "used": None, "total": None, "free": None}
+    info["username"] = client.username
+    info["server"] = client.base_url
+    return info
+
+
+@app.post("/api/share")
+def share(body: ShareRequest, client: WebDAVClient = Depends(get_client)):
+    clean = sanitize_subpath(body.path)
+    if clean == "/":
+        raise HTTPException(status_code=400, detail="Cannot share the DB root")
+    sharer = OCSClient(client.base_url, client.username, client.password)
+    return sharer.create_public_link(clean)
 
 
 app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

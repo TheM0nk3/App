@@ -1,72 +1,85 @@
 # My Cloud ☁️
 
-A full-stack web app for your Nextcloud `DB` folder — with a proper backend and a
-proper frontend. Runs on your laptop, and installs to your tablet's home screen
-like a native app.
+A full-stack Nextcloud client for your own devices. Real backend, real frontend,
+installable on your tablet like a native app.
 
-## What it does
+## Features
 
-- Browse folders with breadcrumb navigation
-- Create, view, and edit text files (`.txt`, `.md`, and other text formats)
-- Upload and download files of any type
-- Create folders, rename, move (with a folder picker), and delete with confirmation
-- Dark mode, loading spinners, toasts, and a touch-first layout
+**Files**
+- Browse with breadcrumbs, list **and** grid view (with image thumbnails)
+- Full-text **search** across the whole `DB` folder
+- Create, view and edit text files (`.txt`, `.md`, code files, …) in the built-in editor
+- Upload via button **or drag & drop**, download anything
+- Image viewer, PDF viewer, built-in text editor
+- Download any folder as a **ZIP**
+- Rename, move (with folder picker), delete with confirmation
+- **Multi-select** (checkboxes, Ctrl+A) with batch move/delete
+- Sort by name / size, public **share links** (via Nextcloud OCS)
 
-## Project layout
+**Trash** — view, restore, or permanently delete items from the Nextcloud trashbin
+
+**Settings** — account info, storage quota bar, light/dark/auto theme
+
+**Everywhere**
+- Installable **PWA** on tablet and phone (home-screen icon, full-screen, offline shell)
+- Touch-first responsive UI, keyboard shortcuts on desktop (Delete, F2, Ctrl+A, Esc)
+- Dark mode
+
+## Architecture
 
 ```
-backend/            FastAPI backend
-  main.py           JSON API + serves the frontend
-  webdav.py         Nextcloud WebDAV client (service layer)
-  sessions.py       Token sessions (passwords stay in memory only)
-frontend/           The web app
-  index.html        App shell
-  css/styles.css    Tablet-first responsive styles (dark mode included)
-  js/app.js         App logic (views, navigation, actions)
-  js/api.js         API client
-  js/ui.js          Modals, toasts, helpers
-  manifest.webmanifest + sw.js + icons/   PWA (installable on tablet/phone)
-tests/              API tests (mock WebDAV server, no real cloud needed)
-run.py              Entry point
-start.bat / start.sh  One-click start scripts
+backend/            FastAPI (Python) backend
+  main.py           JSON API, serves the frontend
+  webdav.py         Nextcloud WebDAV client (files + trashbin, search, zip)
+  ocs.py            Nextcloud OCS client (user info, share links)
+  sessions.py       Token sessions — passwords live in memory only, 12h expiry
+frontend/           Vanilla-JS single-page app (ES modules, no framework)
+  js/               app.js (router/auth) · files.js · viewers.js · trash.js · settings.js · ui.js · api.js
+  css/styles.css    Responsive, dark-mode styles
+  manifest.webmanifest, sw.js, icons/     PWA install + offline app shell
+tests/              21 API tests against a mock WebDAV/OCS server
+run.py              Entry point (uvicorn, port 8000)
+start.bat / start.sh  One-click start
+Dockerfile, docker-compose.yml          Container deployment
+.github/workflows/tests.yml             CI: runs pytest on every push
 ```
 
 ## Run it
 
 Requires Python 3.10+.
 
-**Windows (laptop):** double-click `start.bat` (or run it in a terminal).
+- **Windows:** double-click `start.bat`
+- **Linux/Mac:** `./start.sh`
+- **Docker:** `docker compose up -d`
 
-**Linux / Mac:** `./start.sh`
+Open `http://localhost:8000` on the laptop, or `http://<laptop-ip>:8000` on the
+tablet (same network / Tailscale). On the tablet: browser menu → **Add to Home
+screen** to install it as an app.
 
-Then open:
+Sign in with your Nextcloud username and password. Server address defaults to
+`http://100.120.132.17:8080`.
 
-- Same machine: `http://localhost:8000`
-- Tablet (same network / Tailscale): `http://<laptop-ip>:8000`
+## API
 
-**Install as an app on the tablet:** open the page in Chrome, then
-menu → *Add to Home screen / Install app*. It then opens full-screen with its
-own icon, just like a native app.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/login` | Authenticate, get session token |
+| GET | `/api/me` | Display name, server, storage quota |
+| POST | `/api/list` | List a folder |
+| GET/PUT | `/api/upload?path=` | Download / upload a file |
+| GET | `/api/search?term=` | Recursive name search |
+| GET | `/api/zip?path=` | Download a folder as ZIP |
+| POST | `/api/mkdir` `/api/rename` `/api/move` `/api/delete` | Item operations |
+| GET | `/api/trash` | List trash |
+| POST | `/api/trash/restore` `/api/trash/delete` `/api/trash/purge` | Trash operations |
+| POST | `/api/share` | Create a public link |
 
-Sign in with your Nextcloud username and password. The server address defaults
-to `http://100.120.132.17:8080` — change it on the login screen if it moves.
+## Security
 
-## Architecture notes
-
-- **Backend**: FastAPI (Python). All Nextcloud communication happens server-side
-  via WebDAV (`backend/webdav.py`), so the browser never talks to Nextcloud
-  directly and there are no CORS issues.
-- **Auth**: `POST /api/login` verifies credentials against Nextcloud and returns
-  a random session token. The browser sends that token (`Authorization: Bearer`);
-  passwords are never stored on disk and expire from memory after 12 hours.
-- **Frontend**: dependency-free JavaScript ES modules + a service worker that
-  caches the app shell for fast/offline startup (data always comes live from the API).
-- **Security**: built for your private Tailscale network. Don't expose it to the
-  open internet as-is.
+Session tokens only; passwords never touch disk and expire after 12 hours.
+Designed for your private Tailscale network — do not expose it to the open internet.
 
 ## Development
-
-Run the test suite (uses a mock WebDAV server — no real cloud touched):
 
 ```
 pip install -r requirements.txt -r requirements-dev.txt

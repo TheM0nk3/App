@@ -1,5 +1,17 @@
-const CACHE_NAME = "my-cloud-shell-v1";
-const SHELL = ["/", "/css/styles.css", "/js/api.js", "/js/ui.js", "/js/app.js", "/manifest.webmanifest", "/icons/icon.svg"];
+const CACHE_NAME = "my-cloud-shell-v2";
+const SHELL = [
+  "/",
+  "/css/styles.css",
+  "/js/api.js",
+  "/js/ui.js",
+  "/js/app.js",
+  "/js/files.js",
+  "/js/viewers.js",
+  "/js/trash.js",
+  "/js/settings.js",
+  "/manifest.webmanifest",
+  "/icons/icon.svg",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
