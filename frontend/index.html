@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1a73e8">
+  <title>My Cloud</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+  <div id="login-screen" class="screen login-screen hidden">
+    <form id="login-form" class="login-card">
+      <div class="login-logo">☁️</div>
+      <h1>My Cloud</h1>
+      <p class="muted">Your Nextcloud, in your pocket</p>
+
+      <label for="login-server">Server address</label>
+      <input id="login-server" type="url" inputmode="url" autocomplete="off" placeholder="http://100.120.132.17:8080">
+
+      <label for="login-username">Username</label>
+      <input id="login-username" type="text" autocomplete="username" required>
+
+      <label for="login-password">Password</label>
+      <input id="login-password" type="password" autocomplete="current-password" required>
+
+      <button type="submit" id="login-btn" class="btn primary wide">Sign in</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="topbar-title">☁️ <span>My Cloud</span></div>
+      <div class="topbar-user">
+        <span id="user-label" class="muted"></span>
+        <button id="logout-btn" class="btn ghost small" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <nav id="breadcrumbs" class="breadcrumbs" aria-label="Folder path"></nav>
+
+    <div class="toolbar">
+      <button id="refresh-btn" class="btn ghost" type="button" title="Refresh">⟳<span class="btn-label"> Refresh</span></button>
+      <button id="newfile-btn" class="btn ghost" type="button">📄<span class="btn-label"> New text</span></button>
+      <button id="newfolder-btn" class="btn ghost" type="button">📁<span class="btn-label"> New folder</span></button>
+      <button id="upload-btn" class="btn ghost" type="button">⬆️<span class="btn-label"> Upload</span></button>
+      <input id="upload-input" type="file" multiple class="visually-hidden">
+    </div>
+
+    <main>
+      <ul id="file-list" class="file-list" aria-live="polite"></ul>
+      <div id="empty-state" class="empty hidden">This folder is empty.</div>
+      <div id="spinner" class="spinner hidden" role="status"></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <dialog id="modal" class="modal">
+    <form id="modal-form" method="dialog">
+      <h2 id="modal-title"></h2>
+      <div id="modal-body"></div>
+      <div id="modal-buttons" class="modal-buttons"></div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
