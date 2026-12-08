@@ -18,12 +18,14 @@ installable on your tablet like a native app.
 
 **Trash** — view, restore, or permanently delete items from the Nextcloud trashbin
 
-**Settings** — account info, storage quota bar, light/dark/auto theme
+**Settings** — account info, storage quota bar, light/dark theme
 
 **Everywhere**
 - Installable **PWA** on tablet and phone (home-screen icon, full-screen, offline shell)
-- Touch-first responsive UI, keyboard shortcuts on desktop (Delete, F2, Ctrl+A, Esc)
-- Dark mode
+- Touch-first mobile-app UI: bottom navigation, floating action button with speed
+  dial, bottom sheets, category chips (Images / Text / Media / Other)
+- Dark black × dark purple Material-style design, keyboard shortcuts on desktop
+  (Delete, F2, Ctrl+A, Esc)
 
 ## Architecture
 
@@ -35,7 +37,7 @@ backend/            FastAPI (Python) backend
   sessions.py       Token sessions — passwords live in memory only, 12h expiry
 frontend/           Vanilla-JS single-page app (ES modules, no framework)
   js/               app.js (router/auth) · files.js · viewers.js · trash.js · settings.js · ui.js · api.js
-  css/styles.css    Responsive, dark-mode styles
+  css/styles.css    Dark black × dark purple Material design system
   manifest.webmanifest, sw.js, icons/     PWA install + offline app shell
 tests/              21 API tests against a mock WebDAV/OCS server
 run.py              Entry point (uvicorn, port 8000)
@@ -85,3 +87,6 @@ Designed for your private Tailscale network — do not expose it to the open int
 pip install -r requirements.txt -r requirements-dev.txt
 pytest
 ```
+
+CI runs the test suite on every push (GitHub Actions).
+
