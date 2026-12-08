@@ -1,9 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1a73e8">
+  <meta name="theme-color" content="#0a0a10">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>My Cloud</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
@@ -15,131 +18,198 @@
   <!-- ================= LOGIN ================= -->
   <div id="login-screen" class="screen login-screen hidden">
     <form id="login-form" class="login-card">
-      <div class="login-logo">☁️</div>
-      <h1>My Cloud</h1>
-      <p class="muted">Your Nextcloud, on every device</p>
+      <div class="login-logo">
+        <div class="logo-badge">☁️</div>
+      </div>
+      <h1 class="gradient-text">My Cloud</h1>
+      <p class="muted">Sign in to your Nextcloud</p>
 
-      <label for="login-server">Server address</label>
-      <input id="login-server" type="url" inputmode="url" autocomplete="off" placeholder="http://100.120.132.17:8080">
-      <label for="login-username">Username</label>
-      <input id="login-username" type="text" autocomplete="username" required>
-      <label for="login-password">Password</label>
-      <input id="login-password" type="password" autocomplete="current-password" required>
+      <div class="field">
+        <label for="login-server">Server address</label>
+        <input id="login-server" type="url" inputmode="url" autocomplete="off" placeholder="http://100.120.132.17:8080">
+      </div>
+      <div class="field">
+        <label for="login-username">Username</label>
+        <input id="login-username" type="text" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password" required>
+      </div>
 
-      <button type="submit" id="login-btn" class="btn primary wide">Sign in</button>
+      <button type="submit" id="login-btn" class="btn primary wide btn-lg">Sign in</button>
       <p id="login-error" class="error" role="alert"></p>
     </form>
   </div>
 
   <!-- ================= APP ================= -->
   <div id="app" class="app hidden">
-    <header class="topbar">
-      <div class="topbar-title">☁️ <span>My Cloud</span></div>
-      <nav class="tabs" role="tablist">
-        <button class="tab current" data-view="files" role="tab" type="button">Files</button>
-        <button class="tab" data-view="trash" role="tab" type="button">Trash</button>
-        <button class="tab" data-view="settings" role="tab" type="button">Settings</button>
-      </nav>
-      <div class="topbar-user">
-        <span id="user-label" class="muted"></span>
-        <button id="logout-btn" class="btn ghost small" type="button">Sign out</button>
+
+    <header class="appbar">
+      <div class="appbar-brand">
+        <div class="logo-badge small">☁️</div>
+        <span class="gradient-text appbar-title">My Cloud</span>
+      </div>
+      <div class="appbar-actions">
+        <span id="user-label" class="avatar" title=""></span>
+        <button id="logout-btn" class="icon-btn" type="button" title="Sign out">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M16 13v-2H7V8l-5 4 5 4v-3h9m3-10H8a2 2 0 0 0-2 2v4h2V5h11v14H8v-4H6v4a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg>
+        </button>
       </div>
     </header>
 
     <!-- ---------- FILES VIEW ---------- -->
     <section id="view-files" class="view">
       <form id="search-form" class="search-bar">
-        <input id="search-input" type="search" placeholder="Search all of DB…" autocomplete="off">
-        <button type="submit" class="btn primary small">Search</button>
-        <button type="button" id="search-clear" class="btn ghost small hidden">✕</button>
+        <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5z"/></svg>
+        <input id="search-input" type="search" placeholder="Search your cloud" autocomplete="off">
+        <button type="button" id="search-clear" class="icon-btn small hidden">✕</button>
       </form>
+
+      <div id="category-chips" class="chips" role="tablist">
+        <button class="chip current" data-cat="all" type="button">All</button>
+        <button class="chip" data-cat="images" type="button">🖼️ Images</button>
+        <button class="chip" data-cat="text" type="button">📄 Text</button>
+        <button class="chip" data-cat="media" type="button">🎵 Media</button>
+        <button class="chip" data-cat="other" type="button">📦 Other</button>
+      </div>
 
       <nav id="breadcrumbs" class="breadcrumbs" aria-label="Folder path"></nav>
 
       <div id="selection-bar" class="selection-bar hidden">
         <span id="selection-count" class="selection-count">0 selected</span>
-        <button id="sel-move-btn" class="btn ghost small" type="button">📦 Move</button>
-        <button id="sel-delete-btn" class="btn danger small" type="button">🗑️ Delete</button>
-        <button id="sel-clear-btn" class="btn ghost small" type="button">Clear</button>
+        <button id="sel-move-btn" class="btn tonal small" type="button">Move</button>
+        <button id="sel-delete-btn" class="btn danger small" type="button">Delete</button>
+        <button id="sel-clear-btn" class="btn text small" type="button">Clear</button>
       </div>
 
       <div class="toolbar">
-        <button id="refresh-btn" class="btn ghost" type="button" title="Refresh">⟳<span class="btn-label"> Refresh</span></button>
-        <button id="newfile-btn" class="btn ghost" type="button">📄<span class="btn-label"> New text</span></button>
-        <button id="newfolder-btn" class="btn ghost" type="button">📁<span class="btn-label"> New folder</span></button>
-        <button id="upload-btn" class="btn ghost" type="button">⬆️<span class="btn-label"> Upload</span></button>
-        <button id="zip-btn" class="btn ghost" type="button" title="Download this folder as ZIP">🗜️<span class="btn-label"> ZIP</span></button>
+        <button id="refresh-btn" class="icon-btn" type="button" title="Refresh">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+        </button>
+        <button id="zip-btn" class="icon-btn" type="button" title="Download this folder as ZIP">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M20 6H12L10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2H20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2m-4 10h-2v2h-2v-2h-2v-2h2v-2h2v2h2v2m-3-6v-2h2v2h-2m-2 0H9V8h2v2Z"/></svg>
+        </button>
         <select id="sort-select" class="sort-select" aria-label="Sort">
           <option value="name-asc">Name ↑</option>
           <option value="name-desc">Name ↓</option>
           <option value="size-desc">Largest</option>
           <option value="size-asc">Smallest</option>
-          <option value="date-desc">Newest</option>
-          <option value="date-asc">Oldest</option>
         </select>
-        <button id="view-toggle" class="btn ghost" type="button" title="Toggle list/grid">▦</button>
+        <button id="view-toggle" class="icon-btn" type="button" title="Toggle list/grid">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 3h8v8H3V3m10 0h8v8h-8V3M3 13h8v8H3v-8m10 0h8v8h-8v-8z"/></svg>
+        </button>
         <input id="upload-input" type="file" multiple class="visually-hidden">
       </div>
 
       <div id="search-results-info" class="muted search-info hidden"></div>
 
-      <main>
+      <main class="content">
         <ul id="file-list" class="file-list" aria-live="polite"></ul>
-        <div id="empty-state" class="empty hidden">This folder is empty.</div>
+        <div id="empty-state" class="empty hidden">
+          <div class="empty-icon">🗂️</div>
+          <p>Nothing here yet</p>
+        </div>
         <div id="spinner" class="spinner hidden" role="status"></div>
       </main>
     </section>
 
     <!-- ---------- TRASH VIEW ---------- -->
     <section id="view-trash" class="view hidden">
-      <div class="toolbar">
-        <button id="trash-refresh-btn" class="btn ghost" type="button">⟳<span class="btn-label"> Refresh</span></button>
-        <button id="trash-purge-btn" class="btn danger" type="button">🔥<span class="btn-label"> Empty trash</span></button>
+      <div class="view-header">
+        <h2>Trash</h2>
+        <div class="view-header-actions">
+          <button id="trash-refresh-btn" class="icon-btn" type="button" title="Refresh">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          </button>
+          <button id="trash-purge-btn" class="btn danger small" type="button">Empty trash</button>
+        </div>
       </div>
-      <ul id="trash-list" class="file-list"></ul>
-      <div id="trash-empty" class="empty hidden">Trash is empty.</div>
-      <div id="trash-spinner" class="spinner hidden" role="status"></div>
+      <main class="content">
+        <ul id="trash-list" class="file-list"></ul>
+        <div id="trash-empty" class="empty hidden">
+          <div class="empty-icon">🗑️</div>
+          <p>Trash is empty</p>
+        </div>
+        <div id="trash-spinner" class="spinner hidden" role="status"></div>
+      </main>
     </section>
 
     <!-- ---------- SETTINGS VIEW ---------- -->
     <section id="view-settings" class="view hidden">
-      <div class="settings-card">
-        <h2>Account</h2>
-        <div id="settings-account" class="settings-block muted">Loading…</div>
-
-        <h2>Appearance</h2>
-        <div class="settings-block">
-          <label for="theme-select">Theme</label>
-          <select id="theme-select">
-            <option value="auto">Automatic (system)</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
+      <main class="content settings-content">
+        <div class="settings-hero">
+          <div id="settings-avatar" class="avatar big">?</div>
+          <div>
+            <div id="settings-name" class="settings-name">Loading…</div>
+            <div id="settings-server" class="muted settings-server"></div>
+          </div>
         </div>
 
-        <h2>Storage</h2>
-        <div class="settings-block">
+        <div class="card">
+          <h3 class="card-title">Storage</h3>
           <div id="quota-bar" class="quota-bar hidden"><div id="quota-fill"></div></div>
           <div id="quota-text" class="muted"></div>
         </div>
 
-        <h2>About</h2>
-        <div class="settings-block muted">
-          My Cloud v2.0 — a full-stack Nextcloud client.<br>
-          Install it on your tablet: browser menu → <b>Add to Home screen</b>.
+        <div class="card">
+          <h3 class="card-title">Appearance</h3>
+          <label class="settings-row" for="theme-select">
+            <span>Theme</span>
+            <select id="theme-select">
+              <option value="dark">Dark (default)</option>
+              <option value="light">Light</option>
+            </select>
+          </label>
         </div>
-      </div>
+
+        <div class="card">
+          <h3 class="card-title">About</h3>
+          <p class="muted about-text">
+            My Cloud v3.0 — your personal Nextcloud app.<br><br>
+            <b>Install on tablet/phone:</b> browser menu → <b>Add to Home screen</b>.
+            It then works like any other app, full screen with its own icon.
+          </p>
+        </div>
+      </main>
     </section>
+
+    <!-- ---------- FAB ---------- -->
+    <div id="fab" class="fab" role="button" tabindex="0" aria-label="Create">
+      <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+    </div>
+    <div id="speed-dial" class="speed-dial hidden">
+      <button id="sd-upload" class="dial-item" type="button"><span>⬆️ Upload files</span></button>
+      <button id="sd-newfile" class="dial-item" type="button"><span>📄 New text file</span></button>
+      <button id="sd-newfolder" class="dial-item" type="button"><span>📁 New folder</span></button>
+    </div>
+
+    <!-- ---------- BOTTOM NAV ---------- -->
+    <nav class="bottom-nav" aria-label="Main">
+      <button class="nav-item current" data-view="files" type="button">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>
+        <span>Files</span>
+      </button>
+      <button class="nav-item" data-view="trash" type="button">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M9 3v1H4v2h16V4h-5V3H9m-4 5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8H5m4 2h2v10H9V10m4 0h2v10h-2V10z"/></svg>
+        <span>Trash</span>
+      </button>
+      <button class="nav-item" data-view="settings" type="button">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 0 1 8.5 12 3.5 3.5 0 0 1 12 8.5a3.5 3.5 0 0 1 3.5 3.5 3.5 3.5 0 0 1-3.5 3.5m7.43-2.53c.04-.32.07-.64.07-.97 0-.33-.03-.66-.07-1l2.11-1.63c.19-.15.24-.42.12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.59-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.49.49 0 0 0 .12.64L4.57 11c-.04.34-.07.67-.07 1s.03.65.07.97l-2.11 1.66a.49.49 0 0 0-.12.64l2 3.46c.12.22.39.31.61.22l2.49-1.01c.52.4 1.08.74 1.69.99l.38 2.65c.05.24.26.42.49.42h4c.24 0 .44-.18.49-.42l.38-2.65a7.1 7.1 0 0 0 1.69-.99l2.49 1.01c.22.09.49 0 .61-.22l2-3.46a.49.49 0 0 0-.12-.64l-2.11-1.66Z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
   </div>
 
-  <div id="toast" class="toast hidden" role="status"></div>
-  <div id="drop-overlay" class="drop-overlay hidden">⬇️ Drop files to upload here</div>
+  <div id="toast" class="snackbar hidden" role="status"></div>
+  <div id="drop-overlay" class="drop-overlay hidden"><div class="drop-inner">⬇️ Drop files to upload</div></div>
 
-  <dialog id="modal" class="modal">
+  <dialog id="modal" class="sheet">
+    <div class="sheet-handle"></div>
     <form id="modal-form" method="dialog">
       <h2 id="modal-title"></h2>
       <div id="modal-body"></div>
-      <div id="modal-buttons" class="modal-buttons"></div>
+      <div id="modal-buttons" class="sheet-buttons"></div>
     </form>
   </dialog>
 

@@ -6,13 +6,27 @@ export const files = {
   path: "/",
   items: [],
   searchMode: false,
+  searchTerm: "",
   searchResults: [],
   selected: new Set(),
+  category: "all",
   sort: sessionStorage.getItem("sort") || "name-asc",
   viewMode: sessionStorage.getItem("viewMode") || "list",
 };
 
-export function initFiles({ onAuthFail, refreshBadges }) {
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|heic)$/i;
+const TEXT_RE = /\.(txt|md|log|csv|json|xml|yml|yaml|ini|cfg|conf|py|js|css|html|htm|sh|bat|toml|env)$/i;
+const MEDIA_RE = /\.(mp3|wav|ogg|flac|m4a|aac|mp4|mkv|avi|mov|webm)$/i;
+
+function categoryOf(item) {
+  if (item.is_dir) return "all";
+  if (IMAGE_RE.test(item.name)) return "images";
+  if (TEXT_RE.test(item.name)) return "text";
+  if (MEDIA_RE.test(item.name)) return "media";
+  return "other";
+}
+
+export function initFiles({ onAuthFail }) {
   const $ = (id) => document.getElementById(id);
 
   function joinPath(base, name) {
@@ -30,12 +44,9 @@ export function initFiles({ onAuthFail, refreshBadges }) {
     return list;
   }
 
-  function isImage(name) {
-    return /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(name);
-  }
-
   function sortedItems() {
-    const items = [...(files.searchMode ? files.searchResults : files.items)];
+    const source = files.searchMode ? files.searchResults : files.items;
+    const items = source.filter((item) => files.category === "all" || categoryOf(item) === files.category);
     const [key, dir] = files.sort.split("-");
     const mul = dir === "desc" ? -1 : 1;
     items.sort((a, b) => {
@@ -46,6 +57,8 @@ export function initFiles({ onAuthFail, refreshBadges }) {
     if (!files.searchMode) items.sort((a, b) => Number(b.is_dir) - Number(a.is_dir));
     return items;
   }
+
+  /* ---------- rendering ---------- */
 
   function renderBreadcrumbs() {
     const nav = $("breadcrumbs");
@@ -67,32 +80,22 @@ export function initFiles({ onAuthFail, refreshBadges }) {
     });
   }
 
+  function renderChips() {
+    document.querySelectorAll("#category-chips .chip").forEach((chip) => {
+      chip.classList.toggle("current", chip.dataset.cat === files.category);
+    });
+  }
+
   function renderSelectionBar() {
     const bar = $("selection-bar");
     bar.classList.toggle("hidden", files.selected.size === 0);
     $("selection-count").textContent = `${files.selected.size} selected`;
   }
 
-  function itemActions(item) {
-    const actions = document.createElement("div");
-    actions.className = "actions";
-    const add = (label, title, handler) => actions.appendChild(actionButton(label, title, handler));
-    if (item.is_dir) {
-      add("⬇️", "Download ZIP", () => downloadZip(joinPath(files.path, item.name), item.name));
-      add("🔗", "Share link", () => shareItem(item));
-    } else {
-      add("👁️", "View", () => openFile(item));
-      add("🔗", "Share link", () => shareItem(item));
-    }
-    add("✏️", "Rename", () => renameItem(item));
-    add("📦", "Move", () => moveItems([item]));
-    add("🗑️", "Delete", () => deleteItems([item]));
-    return actions;
-  }
-
   function actionButton(label, title, handler) {
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.className = "icon-btn";
     btn.textContent = label;
     btn.title = title;
     btn.addEventListener("click", (event) => {
@@ -102,6 +105,26 @@ export function initFiles({ onAuthFail, refreshBadges }) {
     return btn;
   }
 
+  function itemActions(item) {
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const add = (label, title, handler) => actions.appendChild(actionButton(label, title, handler));
+    if (item.is_dir) {
+      add("🗜️", "Download ZIP", () => downloadZip(itemPathOf(item), item.name));
+    } else {
+      add("👁️", "Open", () => openFile(item));
+      add("🔗", "Share link", () => shareItem(item));
+    }
+    add("✏️", "Rename", () => renameItem(item));
+    add("📦", "Move", () => moveItems([item]));
+    add("🗑️", "Delete", () => deleteItems([item]));
+    return actions;
+  }
+
+  function itemPathOf(item) {
+    return files.searchMode ? item.path : joinPath(files.path, item.name);
+  }
+
   function renderList() {
     const list = $("file-list");
     list.innerHTML = "";
@@ -109,12 +132,14 @@ export function initFiles({ onAuthFail, refreshBadges }) {
     const empty = $("empty-state");
     const items = sortedItems();
     empty.classList.toggle("hidden", items.length > 0);
-    empty.textContent = files.searchMode
-      ? `No results for “${files.searchTerm}”.`
-      : "This folder is empty.";
+    empty.querySelector("p").textContent = files.searchMode
+      ? `No results for “${files.searchTerm}”`
+      : files.category !== "all"
+        ? "No files in this category"
+        : "This folder is empty";
 
     for (const item of items) {
-      const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
+      const itemPath = itemPathOf(item);
       const li = document.createElement("li");
       li.dataset.path = itemPath;
       li.classList.toggle("selected", files.selected.has(itemPath));
@@ -128,29 +153,28 @@ export function initFiles({ onAuthFail, refreshBadges }) {
       checkbox.addEventListener("change", () => toggleSelect(itemPath, checkbox.checked));
       li.appendChild(checkbox);
 
+      const iconClass = item.is_dir ? "item-icon folder" : "item-icon";
+      const iconGlyph = item.is_dir ? "📁" : IMAGE_RE.test(item.name) ? "" : TEXT_RE.test(item.name) ? "📄" : MEDIA_RE.test(item.name) ? "🎵" : "📦";
+
       const main = document.createElement("button");
       main.type = "button";
       main.className = "item-main";
-      const icon = item.is_dir ? "📁" : isImage(item.name) ? "🖼️" : "📄";
-      const meta = item.is_dir ? "" : formatSize(item.size);
+      const meta = item.is_dir
+        ? (files.searchMode ? esc(itemPath) : "Folder")
+        : [formatSize(item.size), files.searchMode ? itemPath : null].filter(Boolean).map(esc).join(" • ");
       main.innerHTML = `
-        <span class="icon">${icon}</span>
+        <span class="${iconClass}">${iconGlyph}</span>
         <span class="item-text">
           <span class="item-name">${esc(item.name)}</span>
           ${meta ? `<span class="meta">${meta}</span>` : ""}
-          ${files.searchMode ? `<span class="meta">${esc(itemPath)}</span>` : ""}
         </span>`;
       main.addEventListener("click", () => {
-        if (item.is_dir) {
-          if (files.searchMode) loadPath(itemPath);
-          else loadPath(joinPath(files.path, item.name));
-        } else {
-          openFile(item);
-        }
+        if (item.is_dir) loadPath(item.is_dir && files.searchMode ? itemPath : joinPath(files.path, item.name));
+        else openFile(item);
       });
       li.appendChild(main);
 
-      if (files.viewMode === "grid" && isImage(item.name) && !files.searchMode) {
+      if (files.viewMode === "grid" && IMAGE_RE.test(item.name) && !files.searchMode) {
         const thumb = document.createElement("img");
         thumb.className = "thumbnail";
         thumb.alt = "";
@@ -165,6 +189,7 @@ export function initFiles({ onAuthFail, refreshBadges }) {
       if (!files.searchMode) li.appendChild(itemActions(item));
       list.appendChild(li);
     }
+    renderChips();
     renderSelectionBar();
   }
 
@@ -180,6 +205,19 @@ export function initFiles({ onAuthFail, refreshBadges }) {
     document.getElementById(spinnerId).classList.toggle("hidden", !busy);
   }
 
+  function handleError(error) {
+    closeSpeedDial();
+    closeModal();
+    if (error instanceof AuthError) {
+      toast(error.message, true);
+      onAuthFail();
+      return;
+    }
+    toast(error.message || "Something went wrong", true);
+  }
+
+  /* ---------- data ---------- */
+
   async function loadPath(path) {
     setBusy(true);
     try {
@@ -188,6 +226,7 @@ export function initFiles({ onAuthFail, refreshBadges }) {
       files.items = data.items;
       files.searchMode = false;
       files.selected.clear();
+      files.category = "all";
       $("search-results-info").classList.add("hidden");
       $("search-clear").classList.add("hidden");
       $("search-input").value = "";
@@ -221,14 +260,10 @@ export function initFiles({ onAuthFail, refreshBadges }) {
     }
   }
 
-  function clearSearch() {
-    loadPath(files.path || "/");
-  }
-
   /* ---------- item operations ---------- */
 
   async function openFile(item) {
-    const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
+    const itemPath = itemPathOf(item);
     try {
       const blob = await getFileBlob(itemPath);
       openViewer({
@@ -239,7 +274,6 @@ export function initFiles({ onAuthFail, refreshBadges }) {
           onSaved: () => (files.searchMode ? runSearch(files.searchTerm) : loadPath(files.path)),
         }),
         onDelete: () => deleteItems([item]),
-        onMoved: () => (files.searchMode ? runSearch(files.searchTerm) : loadPath(files.path)),
       });
     } catch (error) {
       handleError(error);
@@ -247,6 +281,7 @@ export function initFiles({ onAuthFail, refreshBadges }) {
   }
 
   function newFile() {
+    closeSpeedDial();
     promptModal({
       title: "📄 New text file",
       label: "File name",
@@ -283,6 +318,7 @@ export function initFiles({ onAuthFail, refreshBadges }) {
   }
 
   function newFolder() {
+    closeSpeedDial();
     promptModal({
       title: "📁 New folder",
       label: "Folder name",
@@ -303,10 +339,10 @@ export function initFiles({ onAuthFail, refreshBadges }) {
   }
 
   function renameItem(item) {
-    const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
+    const itemPath = itemPathOf(item);
     promptModal({
-      title: `✏️ Rename ${item.name}`,
-      label: "New name",
+      title: `✏️ Rename`,
+      label: `New name for ${item.name}`,
       value: item.name,
       primaryLabel: "Rename",
       onSubmit: async (name) => {
@@ -326,17 +362,16 @@ export function initFiles({ onAuthFail, refreshBadges }) {
   function deleteItems(items) {
     const names = items.map((item) => item.name).join(", ");
     confirmModal({
-      title: items.length === 1 ? `🗑️ Delete ${items[0].name}?` : `🗑️ Delete ${items.length} items?`,
-      message: `This will move <b>${esc(names)}</b> to the Nextcloud trash.`,
-      confirmLabel: "Delete",
+      title: items.length === 1 ? `Delete ${items[0].name}?` : `Delete ${items.length} items?`,
+      message: `These will be moved to the trash: <b>${esc(names)}</b>`,
+      confirmLabel: "Move to trash",
       danger: true,
       onConfirm: async () => {
         let failures = 0;
         for (const item of items) {
-          const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
           try {
-            await api.remove(itemPath);
-            files.selected.delete(itemPath);
+            await api.remove(itemPathOf(item));
+            files.selected.delete(itemPathOf(item));
           } catch {
             failures += 1;
           }
@@ -350,12 +385,13 @@ export function initFiles({ onAuthFail, refreshBadges }) {
   }
 
   function moveItems(items) {
+    closeSpeedDial();
     let pickerPath = "/";
 
     async function renderPicker() {
       const data = await api.list(pickerPath);
       const dirs = data.items.filter((entry) => entry.is_dir);
-      const movingSelf = items.length === 1 && (files.searchMode ? items[0].path : joinPath(files.path, items[0].name)) === pickerPath;
+      const movingSelf = items.length === 1 && itemPathOf(items[0]) === pickerPath;
       const crumbHtml = crumbs(pickerPath)
         .map((crumb, index, arr) =>
           index === arr.length - 1
@@ -395,10 +431,9 @@ export function initFiles({ onAuthFail, refreshBadges }) {
           action: async () => {
             let failures = 0;
             for (const item of items) {
-              const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
               try {
-                await api.move(itemPath, item.name, pickerPath);
-                files.selected.delete(itemPath);
+                await api.move(itemPathOf(item), item.name, pickerPath);
+                files.selected.delete(itemPathOf(item));
               } catch {
                 failures += 1;
               }
@@ -415,13 +450,13 @@ export function initFiles({ onAuthFail, refreshBadges }) {
   }
 
   async function shareItem(item) {
-    const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
+    const itemPath = itemPathOf(item);
     try {
       const data = await api.share(itemPath);
       openModal({
         title: `🔗 Share ${item.name}`,
         body: `
-          <p class="muted">Anyone with this link can view the file:</p>
+          <p class="muted">Anyone with this link can view it:</p>
           <input type="text" readonly value="${esc(data.url || "")}" id="share-url">
         `,
         buttons: [
@@ -446,15 +481,15 @@ export function initFiles({ onAuthFail, refreshBadges }) {
   }
 
   function downloadZip(path, name) {
-    const url = `/api/zip?path=${encodeURIComponent(path)}`;
     const a = document.createElement("a");
-    a.href = url;
+    a.href = `/api/zip?path=${encodeURIComponent(path)}`;
     a.download = `${name}.zip`;
     a.click();
     toast(`Preparing ${name}.zip…`);
   }
 
   function uploadFiles(fileList) {
+    closeSpeedDial();
     const filesArray = [...fileList];
     confirmModal({
       title: "⬆️ Upload",
@@ -477,105 +512,114 @@ export function initFiles({ onAuthFail, refreshBadges }) {
     });
   }
 
-  function handleError(error) {
-    closeModal();
-    if (error instanceof AuthError) {
-      toast(error.message, true);
-      onAuthFail();
-      return;
-    }
-    toast(error.message || "Something went wrong", true);
+  /* ---------- FAB / speed dial ---------- */
+
+  function closeSpeedDial() {
+    $("speed-dial").classList.add("hidden");
+  }
+
+  function setupFab() {
+    $("fab").addEventListener("click", () => {
+      $("speed-dial").classList.toggle("hidden");
+    });
+    $("sd-upload").addEventListener("click", () => { closeSpeedDial(); $("upload-input").click(); });
+    $("sd-newfile").addEventListener("click", newFile);
+    $("sd-newfolder").addEventListener("click", newFolder);
+    document.addEventListener("click", (event) => {
+      if (!$("speed-dial").contains(event.target) && !$("fab").contains(event.target)) closeSpeedDial();
+    });
   }
 
   /* ---------- drag & drop ---------- */
 
-  const dropOverlay = $("drop-overlay");
-  let dragDepth = 0;
-  document.addEventListener("dragenter", (event) => {
-    if (![...event.dataTransfer.types].includes("Files")) return;
-    dragDepth += 1;
-    dropOverlay.classList.remove("hidden");
-  });
-  document.addEventListener("dragleave", () => {
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) dropOverlay.classList.add("hidden");
-  });
-  document.addEventListener("dragover", (event) => event.preventDefault());
-  document.addEventListener("drop", (event) => {
-    event.preventDefault();
-    dragDepth = 0;
-    dropOverlay.classList.add("hidden");
-    if (event.dataTransfer.files.length > 0) uploadFiles(event.dataTransfer.files);
-  });
+  function setupDragDrop() {
+    const dropOverlay = $("drop-overlay");
+    let dragDepth = 0;
+    document.addEventListener("dragenter", (event) => {
+      if (![...event.dataTransfer.types].includes("Files")) return;
+      dragDepth += 1;
+      dropOverlay.classList.remove("hidden");
+    });
+    document.addEventListener("dragleave", () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropOverlay.classList.add("hidden");
+    });
+    document.addEventListener("dragover", (event) => event.preventDefault());
+    document.addEventListener("drop", (event) => {
+      event.preventDefault();
+      dragDepth = 0;
+      dropOverlay.classList.add("hidden");
+      if (event.dataTransfer.files.length > 0) uploadFiles(event.dataTransfer.files);
+    });
+  }
 
   /* ---------- wiring ---------- */
 
+  setupFab();
+  setupDragDrop();
+
   $("refresh-btn").addEventListener("click", () => loadPath(files.path));
-  $("newfile-btn").addEventListener("click", newFile);
-  $("newfolder-btn").addEventListener("click", newFolder);
-  $("upload-btn").addEventListener("click", () => $("upload-input").click());
   $("upload-input").addEventListener("change", (event) => {
     if (event.target.files.length > 0) uploadFiles(event.target.files);
     event.target.value = "";
   });
-  $("zip-btn").addEventListener("click", () => downloadZip(files.path, files.path === "/" ? "DB" : files.path.split("/").pop()));
+  $("zip-btn").addEventListener("click", () => {
+    downloadZip(files.path, files.path === "/" ? "DB" : files.path.split("/").pop());
+  });
+
   $("sort-select").value = files.sort;
   $("sort-select").addEventListener("change", (event) => {
     files.sort = event.target.value;
     sessionStorage.setItem("sort", files.sort);
     renderList();
   });
+
   $("view-toggle").addEventListener("click", () => {
     files.viewMode = files.viewMode === "list" ? "grid" : "list";
     sessionStorage.setItem("viewMode", files.viewMode);
-    $("view-toggle").textContent = files.viewMode === "list" ? "▦" : "☰";
     renderList();
   });
-  $("view-toggle").textContent = files.viewMode === "list" ? "▦" : "☰";
+
+  document.querySelectorAll("#category-chips .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      files.category = chip.dataset.cat;
+      renderList();
+    });
+  });
 
   $("search-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const term = $("search-input").value.trim();
     if (term) runSearch(term);
   });
-  $("search-clear").addEventListener("click", clearSearch);
+  $("search-clear").addEventListener("click", () => loadPath(files.path));
 
   $("sel-clear-btn").addEventListener("click", () => {
     files.selected.clear();
     renderList();
   });
+
+  function selectedItems() {
+    return sortedItems().filter((item) => files.selected.has(itemPathOf(item)));
+  }
   $("sel-delete-btn").addEventListener("click", () => {
-    const items = sortedItems().filter((item) => {
-      const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
-      return files.selected.has(itemPath);
-    });
+    const items = selectedItems();
     if (items.length > 0) deleteItems(items);
   });
   $("sel-move-btn").addEventListener("click", () => {
-    const items = sortedItems().filter((item) => {
-      const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
-      return files.selected.has(itemPath);
-    });
+    const items = selectedItems();
     if (items.length > 0) moveItems(items);
   });
 
   document.addEventListener("keydown", (event) => {
     if (document.getElementById("modal").open) return;
-    if (event.target.tagName === "INPUT" || event.target.tagName === "TEXTAREA") return;
-    if (event.key === "F2") {
-      const first = sortedItems()[0];
-      if (first && !first.is_dir) renameItem(first);
-    } else if (event.key === "Delete" && files.selected.size > 0) {
-      const items = sortedItems().filter((item) => {
-        const itemPath = files.searchMode ? item.path : joinPath(files.path, item.name);
-        return files.selected.has(itemPath);
-      });
-      deleteItems(items);
+    if (event.target.tagName === "INPUT" || event.target.tagName === "TEXTAREA" || event.target.tagName === "SELECT") return;
+    if (event.key === "Delete" && files.selected.size > 0) {
+      const items = selectedItems();
+      if (items.length > 0) deleteItems(items);
     } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
-      for (const item of sortedItems()) {
-        files.selected.add(files.searchMode ? item.path : joinPath(files.path, item.name));
-      }
+      for (const item of sortedItems()) files.selected.add(itemPathOf(item));
       renderList();
     }
   });
@@ -583,7 +627,6 @@ export function initFiles({ onAuthFail, refreshBadges }) {
   return {
     loadPath,
     runSearch,
-    clearSearch,
     handleError,
   };
 }

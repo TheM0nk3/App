@@ -17,16 +17,16 @@ function showView(name) {
   for (const view of views) {
     $(`view-${view}`).classList.toggle("hidden", view !== name);
   }
-  document.querySelectorAll(".tab").forEach((tab) => {
-    tab.classList.toggle("current", tab.dataset.view === name);
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    item.classList.toggle("current", item.dataset.view === name);
   });
   if (name === "trash") loadTrash();
   if (name === "settings") loadSettings();
   history.replaceState(null, "", `#/${name}`);
 }
 
-document.querySelectorAll(".tab").forEach((tab) => {
-  tab.addEventListener("click", () => showView(tab.dataset.view));
+document.querySelectorAll(".nav-item").forEach((item) => {
+  item.addEventListener("click", () => showView(item.dataset.view));
 });
 
 window.addEventListener("hashchange", () => {
@@ -71,10 +71,12 @@ function onAuthFail() {
 function enterApp(username) {
   $("login-screen").classList.add("hidden");
   $("app").classList.remove("hidden");
-  $("user-label").textContent = username;
+  const initial = (username || "?").trim().charAt(0).toUpperCase() || "?";
+  $("user-label").textContent = initial;
+  $("user-label").title = username;
   filesApi.loadPath(files.path || "/");
-  const initial = location.hash.replace("#/", "");
-  showView(views.includes(initial) ? initial : "files");
+  const initialView = location.hash.replace("#/", "");
+  showView(views.includes(initialView) ? initialView : "files");
 }
 
 /* ---------- boot ---------- */

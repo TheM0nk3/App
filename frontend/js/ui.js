@@ -38,11 +38,15 @@ export function formatDate(unixSeconds) {
   }
 }
 
+let submitAction = null;
+
 export function openModal({ title, body, wide = false, buttons }) {
+  submitAction = null;
   modalTitle.textContent = title;
   modalBody.innerHTML = body || "";
   modalButtons.innerHTML = "";
   for (const spec of buttons) {
+    if (spec.submit) submitAction = spec.action;
     const btn = document.createElement("button");
     btn.type = spec.submit ? "submit" : "button";
     btn.className = `btn ${spec.style || (spec.primary ? "primary" : "ghost")}`;
@@ -69,8 +73,7 @@ export function closeModal() {
 
 modalForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const submit = modalButtons.querySelector('button[type="submit"]');
-  if (submit) submit.click();
+  if (submitAction) submitAction();
 });
 
 modal.addEventListener("click", (event) => {
